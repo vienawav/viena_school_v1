@@ -486,9 +486,13 @@ async function uploadFile(bucket,path,file,bar){
     const x=new XMLHttpRequest();x.open('POST',`${CFG.SUPABASE_URL}/storage/v1/object/${bucket}/${path.split('/').map(encodeURIComponent).join('/')}`);
     x.setRequestHeader('Authorization','Bearer '+token);x.setRequestHeader('apikey',CFG.SUPABASE_ANON_KEY);
     x.setRequestHeader('Content-Type',file.type||'application/octet-stream');x.setRequestHeader('x-upsert','false');
-    x.upload.onprogress=e=>{if(bar&&e.lengthComputable)bar.style.width=(e.loaded/e.total*100)+'%'};
-    x.onload=()=>x.status<300?ok():ko(new Error(JSON.parse(x.responseText||'{}').message||('Error '+x.status)));
-    x.onerror=()=>ko(new Error('Sin conexión'));x.send(file);
+    // si en 40 s no avanza nada, se corta y avisa (en vez de quedar colgado)
+    let last=Date.now();const lbl=bar?.closest('.dlg,dialog,body')?.querySelector('#fSave');
+    const wd=setInterval(()=>{if(Date.now()-last>40000){clearInterval(wd);x.abort();ko(new Error('La subida no avanza: revisá la conexión y probá de nuevo'))}},2000);
+    x.upload.onprogress=e=>{last=Date.now();if(e.lengthComputable){const p=Math.round(e.loaded/e.total*100);if(bar)bar.style.width=p+'%';if(lbl&&lbl.disabled)lbl.textContent='Subiendo… '+p+'%'}};
+    const done=f=>(...a)=>{clearInterval(wd);f(...a)};
+    x.onload=done(()=>{if(x.status<300)return ok();let m='';try{m=JSON.parse(x.responseText||'{}').message||''}catch(e){}ko(new Error((m||'Error')+' ('+x.status+')'))});
+    x.onerror=done(()=>ko(new Error('Sin conexión con el servidor de archivos')));x.send(file);
   });
   return path;
 }

@@ -129,6 +129,16 @@ create policy "alumno nombre ins" on public.alumno for insert to authenticated w
 drop policy if exists "alumno nombre upd" on public.alumno;
 create policy "alumno nombre upd" on public.alumno for update to authenticated using (true) with check (true);
 
+-- ---------- ACCESO A LAS TABLAS ----------
+-- Los proyectos nuevos de Supabase no dan acceso automático a las tablas nuevas: se da acá.
+-- (Qué filas puede tocar cada uno lo siguen decidiendo los permisos RLS de arriba.)
+grant usage on schema public to authenticated, service_role;
+grant select, insert, update, delete on all tables in schema public to authenticated;
+grant all on all tables in schema public to service_role;
+grant execute on function public.es_profe() to authenticated;
+alter default privileges in schema public grant select, insert, update, delete on tables to authenticated;
+alter default privileges in schema public grant all on tables to service_role;
+
 -- ---------- TIEMPO REAL ----------
 do $$
 declare t text;
