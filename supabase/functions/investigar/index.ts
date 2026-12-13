@@ -36,7 +36,7 @@ Deno.serve(async (req) => {
         model: "claude-sonnet-5-5",
         max_tokens: 4000,
         tools: [{ type: "web_search_20250305", name: "web_search", max_uses: 6 }],
-        messages: [{ role: "user", content: String(prompt).slice(0, 6000) + "\n\nBuscá en la web para verificar álbum, año, guitarristas y equipo antes de responder. Al final respondé SOLO el JSON." }],
+        messages: [{ role: "user", content: String(prompt).slice(0, 20000) + "\n\nBuscá en la web para verificar los datos antes de responder. Al final respondé SOLO el JSON." }],
       }),
     });
     const j = await r.json();

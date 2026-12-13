@@ -146,6 +146,8 @@ table.sym td:first-child{font-family:"JetBrains Mono";white-space:nowrap;width:6
 .zp{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.zp div{background:#1c1c1c;border-radius:5px;padding:4px 5px;text-align:center}
 .zp small{display:block;font-size:10px;opacity:.65}.zp b{font-family:ui-monospace,monospace;font-size:14px;color:#9fe08a}
 .zfx p{font-size:12px;margin:8px 0 0;opacity:.85}
+.bsteps{padding-left:0;list-style:none;display:grid;gap:10px;margin:12px 0}.bsteps li{display:grid;gap:4px}.bsteps .btn{text-align:center;text-decoration:none}
+.inv{margin:14px 0;border-color:var(--cream,#f3ead6)}
 .secgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin:16px 0}
 .sec{background:var(--bg2);border:1px solid var(--line);padding:14px}
 .sec h4{font:700 20px "Barlow Condensed";margin:0 0 6px}
@@ -328,6 +330,7 @@ const MAXV=50*1024*1024;
 const S={songs:[],progress:{},feedback:{},videos:[],sugs:[],bands:[],ready:false,session:null,asAlumno:false,content:{},bandContent:{}};
 const ls={get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}}};
 S.asAlumno=ls.get('vs-alumno')==='1';
+const hasAI=()=>!!window.claude?.use;
 const isProfe=()=>!!S.session&&(DEMO||S.rol==='profe')&&!S.asAlumno;
 const NM=()=>S.alumnoName||'León';
 let sb=null;
@@ -459,6 +462,7 @@ function viewSongs(){
   const list=ordered(),done=list.filter(s=>pct(s.id)>=80).length;
   const nx=list.find(x=>unlockedInfo(x).ok&&pct(x.id)<80)||list.find(x=>unlockedInfo(x).ok);
   app.innerHTML=`<section class="home-hero"><img src="wordmark.jpg" alt="Viena School"></section>
+  ${hasAI()&&DEMO?investigatorHTML():''}
   <div class="hola"><span>${isProfe()?'Alumno:':'Hola,'} <b>${esc(NM())}</b></span><button class="tg" id="nmEd">✎ Cambiar nombre</button></div>
   ${nx?`<a class="next" href="#cancion-${esc(nx.id)}"><div><div class="k">${isProfe()?(''+esc(NM())+' está practicando'):'Seguí practicando'}</div><h3>${esc(nx.title)}</h3><div class="m">${esc(nx.artist)} · ${pct(nx.id)}%</div><div class="bar"><i style="width:${pct(nx.id)}%"></i></div></div><span class="go"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M7 4l13 8-13 8z"/></svg></span></a>`:''}
   ${!standalone()&&/iphone|ipad/i.test(navigator.userAgent)?'<div class="banner">Para instalarla en el iPhone: tocá Compartir y después «Agregar a inicio».</div>':''}
@@ -471,6 +475,7 @@ function viewSongs(){
       <span class="pct">${p}%</span></a>`}).join(''):`<div class="panel"><h3>Todavía no hay canciones</h3><p class="mut">${isProfe()?'Agregá el primer tema con su MP3: las pistas se separan solas y se detectan tonalidad y tempo.':'El profe todavía no cargó temas. ¡Ya viene!'}</p></div>`}</div>
   ${S.session?`<p style="text-align:center"><button class="btn ghost sm" id="logout">Cerrar sesión${DEMO?' de profe':''}</button></p>`:''}`;
   app.querySelectorAll('.song[data-lock="1"]').forEach(a=>a.onclick=e=>{e.preventDefault();toast('Llegá al 80% del tema anterior para desbloquearla')});
+  if(hasAI()&&DEMO)bindInvestigator();
   const ne=$('#nmEd');if(ne)ne.onclick=()=>{dlg(`<h3>${isProfe()?'Nombre del alumno':'¿Cómo te llamás?'}</h3><p class="small mut">Es el nombre que muestra la app. Se puede cambiar cuando quieras.</p><input type="text" id="nmIn" maxlength="30" value="${esc(NM())}"><div style="display:flex;gap:8px;margin-top:16px"><button class="btn" id="nmGo">Guardar</button><button class="btn ghost" id="nmX">Cancelar</button></div>`);
     $('#nmX').onclick=closeDlg;$('#nmGo').onclick=async()=>{const n=$('#nmIn').value.trim().slice(0,30);if(!n)return;S.alumnoName=n;closeDlg();try{await run(sb.from('alumno').upsert({id:'alumno',name:n,updated_at:new Date().toISOString()}),'Listo, '+n)}catch(e){}refresh()}};
   const b=$('#addSong');if(b)b.onclick=()=>songForm();
@@ -520,7 +525,8 @@ function songForm(s){
       const sort=Math.max(-1,...S.songs.map(x=>x.sort??0))+1;
       await run(sb.from('songs').insert({id,...data,sort,audio_path,stem_status:audio_path?(DEMO?'solo-mezcla':'pendiente'):'sin-mp3'}),audio_path?'Guardado: ya empezó la separación de pistas':'Guardado');
       closeDlg();location.hash='#cancion-'+id;
-      researchSong({id,title,artist,...data});researchBand(artist);
+      if(hasAI()){researchSong({id,title,artist,...data});researchBand(artist)}
+      else if(!DEMO)setTimeout(()=>bridgeDialog({id,title,artist,...data},{fresh:true}),600);
     }catch(e){btn.disabled=false;btn.textContent='Guardar';toast(e.message||'No se pudo guardar')}
   };
 }
@@ -610,8 +616,20 @@ Respondé SOLO un objeto JSON, en español rioplatense, con estas claves (todas 
 "history": 2 o 3 párrafos: por qué se escribió, de qué habla la letra (contado con tus palabras, sin citarla) y qué lugar ocupa en la carrera de la banda,
 "otros": qué hacen el bajo, la batería y la voz, con viñetas "- ".
 REGLA ESTRICTA: solo hechos documentados que conozcas con certeza. Si no sabés un dato con certeza, dejá ese campo como "" (vacío). Prohibido escribir "aproximadamente", "se le vio usar", "posiblemente", "probablemente", "habría que verificar" o cualquier frase de duda. No copies la letra ni la tablatura.`}
-async function researchSong(s){
+function cleanResearch(r){
+  const clean={};RKEYS.forEach(k=>{const v=typeof r?.[k]==='string'?r[k].trim():'';if(!v)return;
+    if(k==='history'||k==='otros'){const kept=v.split(/(?<=[.!])\s+|\n/).filter(x=>!HEDGE.test(x)).join(' ').trim();if(kept)clean[k]=kept.slice(0,4000)}
+    else if(!HEDGE.test(v))clean[k]=v.slice(0,400)});
+  const tech=Array.isArray(r?.techniques)?r.techniques.map(x=>String(x).slice(0,40)).filter(x=>!HEDGE.test(x)).slice(0,10):[];
+  return {clean,tech}}
+function cleanBand(r){const sections={};BAND_SECS.forEach(([k])=>{const v=typeof r?.[k]==='string'?r[k].trim():'';if(!v)return;
+    const kept=v.split('\n').map(l=>l.split(/(?<=[.!])\s+/).filter(x=>!HEDGE.test(x)).join(' ')).filter(l=>l.trim()&&l.trim()!=='-').join('\n').trim();
+    if(kept)sections[k]=kept.slice(0,5000)});return sections}
+function cleanPreset(r,mode){if(r&&!r.chain&&r[mode])r=r[mode];const txt=v=>typeof v==='string'&&!HEDGE.test(v)?v.slice(0,300):'';
+  const chain=cleanChain(r?.chain,mode==='lab');if(!chain.some(m=>ZFX[m.fx].c==='Ampli'))return null;return {pickup:txt(r.pickup),chain,tips:txt(r.tips)}}
+async function researchSong(s,manual){
   if(!isProfe())return;
+  if(!hasAI()){if(!DEMO&&manual)bridgeDialog(s);return}
   const cur0=S.songs.find(x=>x.id===s.id)||s;
   try{await sb.from('songs').update({meta:{...(cur0.meta||{}),research_status:'buscando'}}).eq('id',s.id);scheduleReload()}catch(e){}
   let r=null;
@@ -620,10 +638,7 @@ async function researchSong(s){
     else if(!DEMO){const res=await fetch(`${CFG.SUPABASE_URL}/functions/v1/investigar`,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+(S.session?.access_token||CFG.SUPABASE_ANON_KEY),apikey:CFG.SUPABASE_ANON_KEY},body:JSON.stringify({title:s.title,artist:s.artist,prompt:researchPrompt(s)})});if(!res.ok)throw new Error('investigar '+res.status);r=await res.json()}
     else throw new Error('sin IA');
   }catch(e){const c=S.songs.find(x=>x.id===s.id)||s;await sb.from('songs').update({meta:{...(c.meta||{}),research_status:'error'}}).eq('id',s.id);scheduleReload();if(!DEMO)lookupMeta(s,false);return}
-  const clean={};RKEYS.forEach(k=>{const v=typeof r?.[k]==='string'?r[k].trim():'';if(!v)return;
-    if(k==='history'||k==='otros'){const kept=v.split(/(?<=[.!])\s+|\n/).filter(x=>!HEDGE.test(x)).join(' ').trim();if(kept)clean[k]=kept.slice(0,4000)}
-    else if(!HEDGE.test(v))clean[k]=v.slice(0,400)});
-  const tech=Array.isArray(r?.techniques)?r.techniques.map(x=>String(x).slice(0,40)).filter(x=>!HEDGE.test(x)).slice(0,10):[];
+  const {clean,tech}=cleanResearch(r);
   const cur=S.songs.find(x=>x.id===s.id)||s;const meta={...(cur.meta||{}),research:clean};delete meta.research_status;
   const patch={meta};
   if(!cur.analysis&&(clean.history||clean.otros))patch.analysis=[clean.history&&'## La historia del tema\n'+clean.history,clean.otros&&'## Qué hacen los demás instrumentos\n'+clean.otros].filter(Boolean).join('\n\n');
@@ -645,8 +660,9 @@ Respondé SOLO un objeto JSON, en español rioplatense, con estas claves (todas 
 "envivo": cómo suenan en vivo, equipo de vivo y giras recientes.
 REGLA ESTRICTA: solo hechos documentados que conozcas con certeza. Si no sabés algo con certeza, no lo escribas; si no sabés nada de una sección dejala "". Prohibido escribir "aproximadamente", "posiblemente", "probablemente", "habría que verificar" o cualquier frase de duda.`}
 const bandBusy={},NO_BAND=['viena-school'];
-async function researchBand(name){
+async function researchBand(name,manual){
   if(!isProfe()||!name)return;const id=slug(name);
+  if(!hasAI()){if(!DEMO&&manual)bridgeDialog(null,{bandName:name});return}
   if(bandBusy[id]||NO_BAND.includes(id))return;
   const file=await loadJSON(`content/bands/${id}.json`,S.bandContent,id);
   const row=S.bands.find(x=>x.id===id);
@@ -819,8 +835,8 @@ function viewSong(id){
   on('#edit',()=>songForm(s));
   on('#learnEd',()=>learnForm(s));
   on('#metaEd',()=>metaForm(s));
-  on('#metaFind',()=>researchSong(s));
-  on('#zMake',()=>researchPreset(s,ls.get('vs-zoom')));on('#zRedo',()=>researchPreset(s,ls.get('vs-zoom')));
+  on('#metaFind',()=>researchSong(s,true));
+  on('#zMake',()=>researchPreset(s,ls.get('vs-zoom'),true));on('#zRedo',()=>researchPreset(s,ls.get('vs-zoom'),true));
   document.querySelectorAll('[data-zm]').forEach(b=>b.onclick=()=>{ls.set('vs-zoom',b.dataset.zm);refresh()});
   if(prof&&s.meta?.research&&!s.meta?.preset?.pedal&&!presetBusy[s.id+':pedal']&&!presetTried[s.id]){presetTried[s.id]=1;researchPreset(s,'pedal')}
   on('#unl',()=>run(sb.from('songs').update({unlocked:!s.unlocked}).eq('id',id),s.unlocked?'Bloqueada':('Liberada para '+esc(NM())+'')));
@@ -1461,8 +1477,9 @@ function cleanChain(ch,lab){
   return out}
 const presetBusy={},presetTried={},presetErr={};
 function parseJSONText(t){const a=t.indexOf('{'),b=t.lastIndexOf('}');if(a<0||b<=a)throw new Error('respuesta sin JSON');return JSON.parse(t.slice(a,b+1))}
-async function researchPreset(s,mode){
-  mode=mode==='lab'?'lab':'pedal';const key=s.id+':'+mode;
+async function researchPreset(s,mode,manual){
+  mode=mode==='lab'?'lab':'pedal';
+  if(!hasAI()){if(!DEMO&&manual)bridgeDialog(s,{presetMode:mode,onlyPreset:true});return}const key=s.id+':'+mode;
   if(!isProfe()||presetBusy[key])return;presetBusy[key]=true;delete presetErr[key];refresh();let r=null;
   try{
     if(window.claude?.use){const sample=await window.claude.use('sample');if(!sample)throw new Error('La IA no está disponible en esta vista');
@@ -1495,6 +1512,85 @@ function zoomHTML(s,prof){
     <p class="small mut">Salís a parlantes: en el bafle dejá MIC en ON. Los valores son un punto de partida para ajustar a oído con el tema sonando.</p>`;
   return `<div class="blk">${head}${ask}${body}</div>`;
 }
+// ---------- Puente con Claude (gratis, con la cuenta del profe) ----------
+// La app publicada no tiene IA propia: arma un "pedido", el profe lo pega en Viena School dentro de Claude,
+// Claude investiga y devuelve un "resultado" que se pega acá y se guarda.
+const CLAUDE_APP='https://claude.ai/artifact/9hGnQ1QRkB6LoorxFh1C85';
+const b64e=o=>btoa(unescape(encodeURIComponent(JSON.stringify(o))));
+const b64d=t=>JSON.parse(decodeURIComponent(escape(atob(t))));
+function packReq(o){return 'VSQ1:'+b64e(o)}
+function unpack(t,tag){t=String(t||'').replace(/\s+/g,'');const i=t.indexOf(tag);if(i<0)throw new Error('No es un código de Viena School');return b64d(t.slice(i+tag.length))}
+async function copyText(t){try{await navigator.clipboard.writeText(t);return true}catch(e){const a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();let ok=false;try{ok=document.execCommand('copy')}catch(e){}a.remove();return ok}}
+function bandHasFicha(name){const id=slug(name);const row=S.bands.find(x=>x.id===id);return NO_BAND.includes(id)||Object.keys(S.bandContent[id]?.sections||{}).length>0||Object.values(row?.sections||{}).some(Boolean)}
+async function bridgeDialog(s,o={}){
+  const bandName=o.bandName||s?.artist||'';
+  if(bandName)await loadJSON(`content/bands/${slug(bandName)}.json`,S.bandContent,slug(bandName));
+  const req={v:1,id:s?.id||null,title:s?.title||'',artist:s?.artist||bandName,tuning:s?.tuning||'',
+    research:o.onlyPreset?(s?.meta?.research||null):null,song:!!s&&!o.onlyPreset,preset:s?(o.presetMode||'pedal'):null,
+    band:bandName&&!bandHasFicha(bandName)?bandName:null};
+  if(o.bandName&&!s)req.band=bandName;
+  const code=packReq(req);
+  const what=[req.song&&'la ficha del tema',req.preset&&('el preset de la Zoom ('+(req.preset==='lab'?'Guitar Lab':'Pedal')+')'),req.band&&('la ficha de '+req.band)].filter(Boolean).join(', ');
+  dlg(`<h3>Investigar con Claude</h3>
+  ${o.fresh?'<p class="small">Tema guardado. Ahora falta la investigación.</p>':''}
+  <p class="small mut">Se usa tu cuenta de Claude, sin costo extra. Va a armar: ${esc(what||'nada pendiente')}.</p>
+  <ol class="bsteps">
+    <li><button class="btn sm" id="bqCopy">1 · Copiar pedido</button></li>
+    <li><a class="btn sm" href="${CLAUDE_APP}" target="_blank" rel="noopener">2 · Abrir Viena School en Claude</a><span class="small mut">Ahí tocá <b>Pegar pedido</b> → <b>Investigar</b> → <b>Copiar resultado</b>.</span></li>
+    <li><button class="btn sm" id="bqPaste">3 · Pegar resultado</button></li>
+  </ol>
+  <textarea id="bqIn" placeholder="Si el botón Pegar no anda, mantené apretado acá y pegá el resultado" style="min-height:70px"></textarea>
+  <p class="small" id="bqMsg" style="min-height:20px;color:var(--warn)"></p>
+  <div style="display:flex;gap:8px"><button class="btn" id="bqGo">Guardar resultado</button><button class="btn ghost" id="bqX">Cerrar</button></div>`);
+  $('#bqX').onclick=closeDlg;
+  $('#bqCopy').onclick=async()=>{const ok=await copyText(code);$('#bqCopy').textContent=ok?'✓ Pedido copiado':'No se pudo copiar';if(!ok){$('#bqIn').value=code;$('#bqMsg').textContent='Copiá a mano el código del recuadro.'}};
+  const apply=async()=>{try{const b=unpack($('#bqIn').value,'VSR1:');$('#bqMsg').textContent='';await applyBundle(b);closeDlg()}catch(e){$('#bqMsg').textContent=e.message||'Ese texto no es un resultado válido'}};
+  $('#bqPaste').onclick=async()=>{try{const t=await navigator.clipboard.readText();$('#bqIn').value=t}catch(e){$('#bqMsg').textContent='Mantené apretado el recuadro y pegá.';return}apply()};
+  $('#bqGo').onclick=apply;
+}
+async function applyBundle(b){
+  if(!b||b.v!==1)throw new Error('Resultado de otra versión');
+  let n=0;
+  if(b.id){const cur=S.songs.find(x=>x.id===b.id);if(!cur)throw new Error('Ese resultado es de un tema que no está en la app');
+    const meta={...(cur.meta||{})};delete meta.research_status;const patch={};
+    if(b.research&&Object.keys(b.research).length){meta.research=b.research;n++;
+      if(!cur.analysis&&(b.research.history||b.research.otros))patch.analysis=[b.research.history&&'## La historia del tema\n'+b.research.history,b.research.otros&&'## Qué hacen los demás instrumentos\n'+b.research.otros].filter(Boolean).join('\n\n');
+      if((!Array.isArray(cur.techniques)||!cur.techniques.length)&&Array.isArray(b.tech)&&b.tech.length)patch.techniques=b.tech}
+    if(b.preset&&b.presetMode){const chain=cleanChain(b.preset.chain,b.presetMode==='lab');if(chain.length){meta.preset={...(meta.preset||{}),v:1,[b.presetMode]:{...b.preset,chain}};n++}}
+    patch.meta=meta;await run(sb.from('songs').update(patch).eq('id',b.id),'Guardado')}
+  if(b.band&&b.bandSections&&Object.keys(b.bandSections).length){await run(sb.from('bands').upsert({id:slug(b.band),name:b.band,sections:b.bandSections,updated_at:new Date().toISOString()}),'Ficha de '+b.band+' guardada');n++}
+  if(!n)throw new Error('El resultado vino vacío: probá investigar de nuevo en Claude');
+  if(b.id&&!DEMO)lookupMeta({...S.songs.find(x=>x.id===b.id)},false);
+}
+// En Claude: recibe el pedido, investiga y devuelve el resultado
+async function aiJSON(prompt){const sample=await window.claude.use('sample');if(!sample)throw new Error('La IA no está disponible en esta vista');
+  const out=await sample(prompt,{modelTier:'complex'});if(out.truncated)throw new Error('La respuesta se cortó');return parseJSONText(out.text||'')}
+async function runRequest(q,say){
+  const b={v:1,id:q.id};const s={id:q.id,title:q.title,artist:q.artist,tuning:q.tuning,meta:{research:q.research||null}};
+  if(q.song){say('Investigando «'+q.title+'»…');const {clean,tech}=cleanResearch(await aiJSON(researchPrompt(s)));b.research=clean;b.tech=tech;s.meta.research=clean}
+  if(q.preset){say('Armando el preset de la Zoom…');try{const p=cleanPreset(await aiJSON(presetPrompt(s,q.preset)),q.preset);if(p){b.preset=p;b.presetMode=q.preset}}catch(e){if(!q.song)throw e}}
+  if(q.band){say('Armando la ficha de '+q.band+'…');try{const sec=cleanBand(await aiJSON(bandPrompt(q.band)));if(Object.keys(sec).length){b.band=q.band;b.bandSections=sec}}catch(e){if(!q.song&&!q.preset)throw e}}
+  return 'VSR1:'+b64e(b);
+}
+function investigatorHTML(){return `<div class="panel inv"><h3>Investigar para la app publicada</h3>
+  <p class="small mut">Pegá el pedido que copiaste en la app de GitHub. Claude investiga con tu cuenta y te da el resultado para pegar allá.</p>
+  <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sm" id="ivPaste">Pegar pedido</button></div>
+  <textarea id="ivIn" placeholder="…o pegalo acá" style="min-height:60px;margin-top:8px"></textarea>
+  <button class="btn" id="ivGo" style="margin-top:8px">Investigar</button>
+  <p class="small" id="ivMsg" style="min-height:20px"></p>
+  <div id="ivOut" hidden><button class="btn" id="ivCopy" style="width:100%">Copiar resultado</button><p class="small mut">Volvé a la app y tocá «Pegar resultado».</p></div></div>`}
+function bindInvestigator(){
+  const on=(sel,fn)=>{const el=$(sel);if(el)el.onclick=fn};
+  const msg=t=>{const m=$('#ivMsg');if(m)m.textContent=t};let result='';
+  on('#ivPaste',async()=>{try{$('#ivIn').value=await navigator.clipboard.readText()}catch(e){msg('Mantené apretado el recuadro y pegá.')}});
+  on('#ivGo',async()=>{let q;try{q=unpack($('#ivIn').value,'VSQ1:')}catch(e){msg('Eso no es un pedido de Viena School.');return}
+    $('#ivGo').disabled=true;$('#ivOut').hidden=true;
+    try{result=await runRequest(q,msg);msg('Listo.');$('#ivOut').hidden=false;const ok=await copyText(result);$('#ivCopy').textContent=ok?'✓ Resultado copiado (tocá para copiar de nuevo)':'Copiar resultado'}
+    catch(e){msg(e?.code==='rate_limited'?'Muchas consultas seguidas: esperá un minuto y tocá Investigar de nuevo.':e?.code==='not_granted'?'Falta dar permiso para consultar a Claude.':'No se pudo: '+(e.message||'error')+'. Tocá Investigar de nuevo.')}
+    $('#ivGo').disabled=false});
+  on('#ivCopy',async()=>{const ok=await copyText(result);$('#ivCopy').textContent=ok?'✓ Resultado copiado':'No se pudo copiar'});
+}
+
 // ---------- bandas ----------
 const BAND_FILES=[{id:'blink-182',name:'Blink-182'}];
 function bandList(){
@@ -1518,7 +1614,7 @@ function viewBand(id){
   ${bandBusy[id]?'<p class="small" style="margin:14px 0">Armando la ficha de la banda… tarda un par de minutos.</p>':''}${prof&&!bandBusy[id]?`<p class="small mut" style="margin:14px 0">${Object.keys(sec).length?'Ficha preparada por Claude. Podés corregir cualquier parte y guardar.':'Todavía sin ficha. <button class="btn sm" id="bFind">Buscar datos de la banda</button> También podés escribirla vos.'}</p>`:''}
   <div class="secgrid">${BAND_SECS.map(([k,n])=>`<div class="sec"><h4>${n}</h4>${prof?`<textarea data-sk="${k}">${esc(sec[k])}</textarea>`:`<p>${sec[k]?esc(sec[k]):'<span class="mut">Todavía sin datos.</span>'}</p>`}</div>`).join('')}</div>
   ${prof?'<button class="btn" id="bSave">Guardar cambios</button>':''}`;
-  const bf=$('#bFind');if(bf)bf.onclick=()=>researchBand(b.name);
+  const bf=$('#bFind');if(bf)bf.onclick=()=>researchBand(b.name,true);
   if(prof&&!Object.keys(sec).length&&!bandBusy[id]&&S.bandContent[id])researchBand(b.name);
   const sv=$('#bSave');if(sv)sv.onclick=()=>{const sections={};document.querySelectorAll('[data-sk]').forEach(t=>{const v=t.value.trim();if(v&&v!==(bc.sections||{})[t.dataset.sk])sections[t.dataset.sk]=v});run(sb.from('bands').upsert({id,name:b.name,sections,updated_at:new Date().toISOString()}),'Ficha guardada')};
 }
