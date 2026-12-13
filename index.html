@@ -148,6 +148,9 @@ table.sym td:first-child{font-family:"JetBrains Mono";white-space:nowrap;width:6
 .zfx p{font-size:12px;margin:8px 0 0;opacity:.85}
 .bsteps{padding-left:0;list-style:none;display:grid;gap:10px;margin:12px 0}.bsteps li{display:grid;gap:4px}.bsteps .btn{text-align:center;text-decoration:none}
 .inv{margin:14px 0;border-color:var(--cream,#f3ead6)}
+.albumbox{margin-top:14px;border:1px solid var(--line);padding:14px}.albumbox .lk{font-size:12px;letter-spacing:.12em;opacity:.7;margin-bottom:10px}
+.albumbox h4{margin:14px 0 4px;font-size:15px;letter-spacing:.04em}.albumbox p{margin:0;line-height:1.5}
+.kit{display:grid;gap:8px}.kit div{display:grid;grid-template-columns:90px 1fr;gap:8px}.kit span{opacity:.65;font-size:13px}.kit b{font-weight:500}
 .secgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin:16px 0}
 .sec{background:var(--bg2);border:1px solid var(--line);padding:14px}
 .sec h4{font:700 20px "Barlow Condensed";margin:0 0 6px}
@@ -566,6 +569,14 @@ function fichaVal(s,k){
   if(k==='gear'){if(m.gear||c.gear)return m.gear||c.gear;const g=[r.guitars&&'Guitarras: '+r.guitars,r.amps&&'Amplis: '+r.amps,r.pedals&&'Pedales: '+r.pedals].filter(Boolean);return g.join('\n')}
   return m[k]||c[k]||r[k]||(['key','scale','mode','scaleNotes'].includes(k)?'':i[k])||'';
 }
+const ALBUM_SECS=[['albumMoment','Dónde estaba la banda'],['recording','Cómo se grabó'],['guitaristInfo','El guitarrista'],['proDetails','Detalles de pro']];
+function albumHTML(s){const r=s.meta?.research||{};
+  const kit=[r.guitars&&['Guitarra',r.guitars],r.amps&&['Ampli',r.amps],r.pedals&&['Pedales',r.pedals],r.strings&&['Cuerdas',r.strings],r.picks&&['Púas',r.picks]].filter(Boolean);
+  const secs=ALBUM_SECS.filter(([k])=>r[k]);
+  if(!kit.length&&!secs.length)return '';
+  return `<div class="albumbox"><div class="lk">EL SONIDO DEL ÁLBUM${r.album?' · '+esc(r.album)+(r.year?' ('+esc(r.year)+')':''):''}</div>
+  ${kit.length?`<div class="kit">${kit.map(([n,v])=>`<div><span>${n}</span><b>${esc(v)}</b></div>`).join('')}</div>`:''}
+  ${secs.map(([k,n])=>`<h4>${n}</h4><p>${esc(r[k]).replace(/\n/g,'<br>')}</p>`).join('')}</div>`}
 function fichaHTML(s){
   const c=songContent(s),i=s.info||{},m=s.meta||{},prof=isProfe();
   const any=FICHA.some(([k])=>fichaVal(s,k));
@@ -577,7 +588,8 @@ function fichaHTML(s){
   if(m.research?.ageNote)src.push('Edad: '+esc(m.research.ageNote));
   if(m.research_status==='buscando')return `<div class="ficha empty"><div class="status" style="margin:0"><span class="spin"></span>Investigando el tema: álbum, año, guitarrista, equipo, nivel y edad recomendada. Puede tardar un minuto…</div></div>`;
   return `${any?`<div class="ficha">${FICHA.filter(([k])=>fichaVal(s,k)).map(([k,n])=>`<div><span>${n}</span><b>${esc(fichaVal(s,k))}</b></div>`).join('')}</div>`:(prof?'':'<div class="empty">Todavía sin datos.</div>')}
-  ${gear?`<div class="ficha" style="grid-template-columns:1fr;margin-top:12px"><div><span>Equipo de guitarra en la grabación</span><b style="font-size:17px;font-family:Barlow,sans-serif;font-weight:500;white-space:pre-wrap">${esc(gear)}</b></div></div>`:''}
+  ${albumHTML(s)}
+  ${gear&&!(m.research&&(m.research.guitars||m.research.amps))?`<div class="ficha" style="grid-template-columns:1fr;margin-top:12px"><div><span>Equipo de guitarra en la grabación</span><b style="font-size:17px;font-family:Barlow,sans-serif;font-weight:500;white-space:pre-wrap">${esc(gear)}</b></div></div>`:''}
   ${(m.scaleNotes||c.scaleNotes||i.scaleNotes)?`<p class="small mut" style="margin:6px 0 0">Notas de la escala: <span class="mono">${esc(m.scaleNotes||c.scaleNotes||i.scaleNotes)}</span></p>`:''}
 
   ${src.length?`<p class="small mut" style="margin:6px 0 0">${src.join(' ')}</p>`:''}
@@ -597,7 +609,7 @@ function metaForm(s){
 }
 // ---------- investigación automática del tema ----------
 // En la vista previa usa a Claude dentro de la página. Publicada, usa la función «investigar» de Supabase (con búsqueda web).
-const RKEYS=['album','year','guitarists','guitars','amps','pedals','tuning','key','scale','mode','timeSig','level','ageRange','ageNote','history','otros'];
+const RKEYS=['album','year','guitarists','guitars','amps','pedals','strings','picks','albumMoment','recording','guitaristInfo','proDetails','tuning','key','scale','mode','timeSig','level','ageRange','ageNote','history','otros'];
 // cualquier dato dicho "a medias" se descarta: o es un hecho o no se muestra
 const HEDGE=/aprox|aproximad|se le vio|posiblemente|probablemente|quiz[aá]s|tal vez|verificar|no estoy seguro|se cree|supuestamente|podr[ií]a (ser|haber)|creo que|desconoc|no se sabe|incierto|\?/i;
 function researchPrompt(s){return `Sos investigador musical y profesor de guitarra eléctrica. Investigá la canción "${s.title}" de ${s.artist} (versión de estudio original).
@@ -606,6 +618,12 @@ Respondé SOLO un objeto JSON, en español rioplatense, con estas claves (todas 
 "guitarists": guitarrista o guitarristas que la grabaron,
 "guitars": guitarras usadas en esa grabación (marca y modelo, cantidad de cuerdas),
 "amps": amplificadores y cabezales usados en esa grabación, "pedals": pedales y efectos usados en esa grabación,
+"strings": marca y calibre de cuerdas que usaba el guitarrista en esa época (solo si está documentado),
+"picks": púas que usaba (marca, grosor) si está documentado,
+"albumMoment": dónde estaba la banda cuando salió el disco: año, discos anteriores, si ya era famosa o no, ventas o puestos en rankings, qué querían cambiar con este disco,
+"recording": cuándo, dónde y con quién se grabó el disco (productor, ingeniero, estudios) y detalles documentados de la grabación,
+"guitaristInfo": quién es el guitarrista, cómo empezó y qué caracteriza su forma de tocar,
+"proDetails": detalles chicos de guitarrista profesional que se notan en este tema o disco (técnica de mano derecha, cómo arma los acordes, trucos de grabación), con viñetas "- ",
 "tuning": afinación de la guitarra en el disco,
 "key": tonalidad, "scale": escala principal del riff, "mode": modo,
 "timeSig": compás,
@@ -618,7 +636,7 @@ Respondé SOLO un objeto JSON, en español rioplatense, con estas claves (todas 
 REGLA ESTRICTA: solo hechos documentados que conozcas con certeza. Si no sabés un dato con certeza, dejá ese campo como "" (vacío). Prohibido escribir "aproximadamente", "se le vio usar", "posiblemente", "probablemente", "habría que verificar" o cualquier frase de duda. No copies la letra ni la tablatura.`}
 function cleanResearch(r){
   const clean={};RKEYS.forEach(k=>{const v=typeof r?.[k]==='string'?r[k].trim():'';if(!v)return;
-    if(k==='history'||k==='otros'){const kept=v.split(/(?<=[.!])\s+|\n/).filter(x=>!HEDGE.test(x)).join(' ').trim();if(kept)clean[k]=kept.slice(0,4000)}
+    if(['history','otros','albumMoment','recording','guitaristInfo','proDetails'].includes(k)){const kept=v.split(/(?<=[.!])\s+|\n/).filter(x=>!HEDGE.test(x)).join(' ').trim();if(kept)clean[k]=kept.slice(0,4000)}
     else if(!HEDGE.test(v))clean[k]=v.slice(0,400)});
   const tech=Array.isArray(r?.techniques)?r.techniques.map(x=>String(x).slice(0,40)).filter(x=>!HEDGE.test(x)).slice(0,10):[];
   return {clean,tech}}
