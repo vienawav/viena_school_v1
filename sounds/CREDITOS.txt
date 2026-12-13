@@ -1,0 +1,5 @@
+Sonidos de Viena School
+- Batería (bombo, redoblante, hi-hat): "acoustic-kit" de Tone.js/audio, tomado de cwilso/web-audio-samples.
+- Platillo: Berklee College of Music, colección de samples libres (via Tone.js/audio).
+- Bajo eléctrico y guitarra eléctrica: tonejs-instruments de Nicholaus Brosowsky (samples de Karoryfer), licencia CC BY 3.0.
+Recortados y convertidos a MP3 mono para la app.
