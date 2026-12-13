@@ -480,8 +480,7 @@ function viewSongs(){
 async function uploadFile(bucket,path,file,bar){
   if(DEMO){const key='idb:'+rid();const ok=await IDB.put(key,file);if(bar)bar.style.width='100%';const u=URL.createObjectURL(file);DEMO_FILES[u]=file;DEMO_FILES[key]=file;DEMO_URLS[key]=u;if(!ok)toast('Este navegador no deja guardar archivos: se pierde al recargar');return key}
   // subida con barra de progreso (los videos pueden tardar con datos móviles)
-  const {data:{session}}=await sb.auth.getSession();
-  const token=session?.access_token||CFG.SUPABASE_ANON_KEY;
+  const token=S.session?.access_token||CFG.SUPABASE_ANON_KEY;
   await new Promise((ok,ko)=>{
     const x=new XMLHttpRequest();x.open('POST',`${CFG.SUPABASE_URL}/storage/v1/object/${bucket}/${path.split('/').map(encodeURIComponent).join('/')}`);
     x.setRequestHeader('Authorization','Bearer '+token);x.setRequestHeader('apikey',CFG.SUPABASE_ANON_KEY);
@@ -1817,11 +1816,12 @@ if(!DEMO&&'serviceWorker' in navigator)navigator.serviceWorker.register('sw.js')
   if(!DEMO&&!S.session){
     const sp=$('#boot');if(sp)sp.remove();
     renderRole();loginScreen();
-    sb.auth.onAuthStateChange((_e,session)=>{if(session)location.reload()});
+    sb.auth.onAuthStateChange((_e,session)=>{if(session)setTimeout(()=>location.reload(),0)});
     return;
   }
   await loadRol();
-  sb.auth.onAuthStateChange(async(_e,session)=>{const had=!!S.session;S.session=session;if(!DEMO&&!session&&had){location.reload();return}await loadRol();renderRole();refresh()});
+  // ojo: este aviso tiene que volver enseguida; si adentro se espera otra consulta a Supabase, el cliente queda trabado
+  sb.auth.onAuthStateChange((_e,session)=>{const had=!!S.session;S.session=session;if(!DEMO&&!session&&had){location.reload();return}setTimeout(async()=>{await loadRol();renderRole();refresh()},0)});
   const t=setTimeout(()=>boot('Tarda más de lo normal en conectar…'),10000);
   try{await loadAll()}catch(e){clearTimeout(t);boot('No se pudo conectar a los datos: '+(e.message||e));return}
   setTimeout(()=>{if(isProfe())[...new Set(S.songs.map(x=>x.artist).filter(Boolean))].forEach(a=>researchBand(a))},1500);
