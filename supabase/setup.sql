@@ -203,3 +203,32 @@ on conflict (user_id) do update set rol = excluded.rol;
 insert into public.perfiles (user_id, rol)
   select id, 'alumno' from auth.users where email = 'leon@vienaschool.app'
 on conflict (user_id) do update set rol = excluded.rol;
+
+-- ---------- RUTINA DE 30 MINUTOS ----------
+create table if not exists public.rutina (
+  id         text primary key,
+  blocks     jsonb not null default '{}'::jsonb,
+  updated_at timestamptz not null default now()
+);
+create table if not exists public.sesiones (
+  id         uuid primary key default gen_random_uuid(),
+  created_at timestamptz not null default now(),
+  minutos    int,
+  bpm_mastil int,
+  bpm_ritmo  int,
+  nota       text
+);
+alter table public.rutina   enable row level security;
+alter table public.sesiones enable row level security;
+drop policy if exists "leer todos" on public.rutina;
+create policy "leer todos" on public.rutina for select to authenticated using (true);
+drop policy if exists "profe todo" on public.rutina;
+create policy "profe todo" on public.rutina for all to authenticated using (public.es_profe()) with check (public.es_profe());
+drop policy if exists "leer todos" on public.sesiones;
+create policy "leer todos" on public.sesiones for select to authenticated using (true);
+drop policy if exists "profe todo" on public.sesiones;
+create policy "profe todo" on public.sesiones for all to authenticated using (public.es_profe()) with check (public.es_profe());
+drop policy if exists "alumno guarda sesion" on public.sesiones;
+create policy "alumno guarda sesion" on public.sesiones for insert to authenticated with check (true);
+grant select, insert, update, delete on public.rutina, public.sesiones to authenticated;
+grant all on public.rutina, public.sesiones to service_role;
