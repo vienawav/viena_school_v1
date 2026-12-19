@@ -1,6 +1,6 @@
 // Service worker de Viena School: permite instalarla y abrirla rápido.
 // La app siempre busca primero la versión nueva; si no hay internet, usa la guardada.
-const CACHE = "viena-v6";
+const CACHE = "viena-v7";
 const SHELL = ["sounds/kick.mp3","sounds/snare.mp3","sounds/hihat.mp3","sounds/crash.mp3","./", "index.html", "config.js", "manifest.webmanifest", "wordmark.jpg", "vs.jpg", "icons/icon-192.png", "icons/icon-512.png"];
 
 self.addEventListener("install", e => {

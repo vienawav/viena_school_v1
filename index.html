@@ -773,7 +773,7 @@ const TAB_PARTS={};let CUR_PARTS=null;const SONG_PANE={};
 const partsSig=s=>[s.audio_path,s.tab_file,s.tab_sync_v||0,(s.tab_sync||[]).length,Number(s.tab_offset)||0].join('|');
 function saveAudioParts(s,parts,nBars){const list=parts.filter(x=>Number.isFinite(x.a)&&Number.isFinite(x.b)&&x.b>x.a).map(x=>({name:x.name,a:+x.a.toFixed(3),b:+x.b.toFixed(3),nb:x.nb||null}));if(!list.length)return;
   const pack={sig:partsSig(s),list};try{ls.set('vs-parts-'+s.id,JSON.stringify(pack))}catch(e){}
-  if(isProfe()&&JSON.stringify(s.meta?.parts||null)!==JSON.stringify(pack)){const cur=S.songs.find(x=>x.id===s.id)||s;sb.from('songs').update({meta:{...(cur.meta||{}),parts:pack}}).eq('id',s.id).then(()=>{},()=>{})}}
+  if(isProfe()&&JSON.stringify(s.meta?.parts||null)!==JSON.stringify(pack)){const cur=S.songs.find(x=>x.id===s.id)||s;sb.from('songs').update({meta:{...(cur.meta||{}),parts:pack}}).eq('id',s.id).then(({error})=>{if(!error){cur.meta={...(cur.meta||{}),parts:pack};toast('Partes del tema listas para la rutina')}},()=>{})}}
 function audioParts(s){const ok=p=>p&&p.sig===partsSig(s)&&Array.isArray(p.list)&&p.list.length;if(ok(s.meta?.parts))return s.meta.parts.list;try{const l=JSON.parse(ls.get('vs-parts-'+s.id)||'null');if(ok(l))return l.list}catch(e){}return null}
 function partsList(s){
   const tp=TAB_PARTS[s.id];if(tp&&tp.length)return{src:'tab',parts:tp};
@@ -2025,6 +2025,9 @@ function theoryHTML(t){return `<div class="theory"><div class="lk">${esc(t.name.
 function rtSong(b){const has=x=>x&&x.tab_file;let s=b.song&&S.songs.find(x=>x.id===b.song);if(has(s))return s;
   return [...S.songs].filter(x=>has(x)&&x.unlocked!==false&&(S.progress[x.id]?.pct||0)<100).sort((a,c)=>(a.sort||0)-(c.sort||0))[0]||S.songs.find(has)||null}
 let RTAT=null,RTAT_TEMPO=null,RTAU=null;
+function rtNoParts(el,s){if(!el)return;const prof=isProfe();
+  el.innerHTML=!s.audio_path?`<div class="empty">Este tema todavía no tiene el MP3 cargado. ${prof?'Subilo en la pestaña Pistas del tema.':'Avisale al profe.'}</div>`
+   :`<div class="empty">${prof?'Para que acá suene la grabación, la app tiene que aprender dónde cae cada parte en el MP3: abrí el tema una vez (con el MP3 y la tab) y esperá a que aparezca la tab. Queda guardado para '+esc(NM())+'.':'Todavía falta preparar este tema para la rutina. Mientras, abrilo y practicá la parte desde «Partes del tema».'}</div>`}
 function rtMountAudio(el,s,parts,want){rtTabDestroy();if(!el)return;
   const w=(want||'').trim().toLowerCase();let k=w?parts.findIndex(x=>x.name.toLowerCase().includes(w)):-1;if(k<0)k=Math.floor(Date.now()/864e5)%parts.length;const p=parts[k];
   const loopOn=rtLoopPref(),sp=rtSpeed(s.id);
@@ -2137,14 +2140,14 @@ function rutinaView(body){
     if(b.bpm){$('#prPlay').onclick=()=>PR.playing?prStop():prStart('metro');const nb=v=>{setBpm(v);RT.peak[b.k]=PR.bpm;if(PR.bpm>(Number(ls.get('vs-rt-bpm-'+b.k))||0)){ls.set('vs-rt-bpm-'+b.k,String(PR.bpm));const r=$('#rtRec');if(r)r.textContent='Récord: '+PR.bpm}$('#rtBpm').textContent=PR.bpm;if(PR.playing)prStart('metro');if(RTAT_TEMPO)RTAT_TEMPO(PR.bpm)};$('#rtM').onclick=()=>nb(PR.bpm-5);$('#rtP').onclick=()=>nb(PR.bpm+5);prUI()}
     $('#rtPause').onclick=()=>{const wasP=RT.paused;if(RT.paused){RT.end=Date.now()+RT.left;RT.paused=false}else{RT.left=RT.end-Date.now();RT.paused=true;prStop()}viewPractice();if(wasP&&b.bpm)prStart('metro')};
     $('#rtNext').onclick=()=>rtAdvance();
-    if(b.k==='ejercicio'){const sg=rtSong(b);if(sg){const ap=sg.audio_path&&audioParts(sg);if(ap)rtMountAudio($('#rtTab'),sg,ap,b.part);else rtMountTab($('#rtTab'),{song:sg,part:b.part})}}else{const e=exFor(b);if(e)rtMountTab($('#rtTab'),{tex:e.tex(),meta:e.meta,bpm:b.bpm})}
+    if(b.k==='ejercicio'){const sg=rtSong(b);if(sg){const ap=sg.audio_path&&audioParts(sg);if(ap)rtMountAudio($('#rtTab'),sg,ap,b.part);else rtNoParts($('#rtTab'),sg)}}else{const e=exFor(b);if(e)rtMountTab($('#rtTab'),{tex:e.tex(),meta:e.meta,bpm:b.bpm})}
     $('#rtX').onclick=()=>{rtStop();viewPractice()};
     return}
   const last=(S.sesiones||[]).slice(0,8);
   body.innerHTML=`${prof?rtProposalHTML()+rtPanelHTML():''}<div class="blk"><div class="bh"><h3>Rutina de 30 minutos</h3>${prof?'<button class="btn ghost sm" id="rtEdit">Editar</button>':''}</div>
     <p class="small mut" style="margin-top:-4px">5 bloques, siempre en el mismo orden. La app cuenta el tiempo, pone el metrónomo de cada bloque y avisa cuándo pasar al siguiente.</p>
     <div class="rtgrid">${rtPie(B)}<ol class="rtlist">${B.map(b=>`<li><i style="background:${b.c}"></i><b>${b.min}′</b> ${esc(b.n)}${exFor(b)?` <span class="mut">· ${esc(exFor(b).n)}</span>`:''}${b.bpm?` <span class="mut">· ${b.bpm} BPM</span>`:''}</li>`).join('')}</ol></div>
-    <button class="btn" id="rtGo" style="width:100%;margin-top:12px">Empezar rutina</button><p class="small mut" style="text-align:center;margin:8px 0 0">Versión 10 · 19/12</p></div>
+    <button class="btn" id="rtGo" style="width:100%;margin-top:12px">Empezar rutina</button><p class="small mut" style="text-align:center;margin:8px 0 0">Versión 11 · 19/12</p></div>
   <div class="blk"><div class="bh"><h3>Sesiones</h3></div>
     ${last.length?`<div class="rthist">${last.map(x=>`<div><span>${new Date(x.created_at).toLocaleDateString('es-AR',{weekday:'short',day:'numeric',month:'numeric'})}</span><b>${x.minutos||0}′</b>${x.bpm_mastil?`<span>Mástil ${x.bpm_mastil}</span>`:''}${x.bpm_ritmo?`<span>Ritmo ${x.bpm_ritmo}</span>`:''}${x.nota?`<em>${esc(x.nota)}</em>`:''}</div>`).join('')}</div>`:'<div class="empty">Todavía no hay sesiones. Al terminar una rutina queda anotada acá, con el tempo al que llegaste.</div>'}</div>`;
   $('#rtGo').onclick=rtStart;
