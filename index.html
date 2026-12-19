@@ -489,7 +489,7 @@ function viewSongs(){
   const list=ordered(),done=list.filter(s=>pct(s.id)>=80).length;
   const nx=list.find(x=>unlockedInfo(x).ok&&pct(x.id)<80)||list.find(x=>unlockedInfo(x).ok);
   app.innerHTML=`<section class="home-hero"><img src="wordmark.jpg" alt="Viena School"></section>
-  ${hasAI()&&DEMO?investigatorHTML():''}
+  ${hasAI()&&DEMO&&isProfe()?investigatorHTML():''}
   <div class="hola"><span>${isProfe()?'Alumno:':'Hola,'} <b>${esc(NM())}</b></span><button class="tg" id="nmEd">✎ Cambiar nombre</button></div>
   ${nx?`<a class="next" href="#cancion-${esc(nx.id)}"><div><div class="k">${isProfe()?(''+esc(NM())+' está practicando'):'Seguí practicando'}</div><h3>${esc(nx.title)}</h3><div class="m">${esc(nx.artist)} · ${pct(nx.id)}%</div><div class="bar"><i style="width:${pct(nx.id)}%"></i></div></div><span class="go"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M7 4l13 8-13 8z"/></svg></span></a>`:''}
   ${!standalone()&&/iphone|ipad/i.test(navigator.userAgent)?'<div class="banner">Para instalarla en el iPhone: tocá Compartir y después «Agregar a inicio».</div>':''}
@@ -502,7 +502,7 @@ function viewSongs(){
       <span class="pct">${p}%</span></a>`}).join(''):`<div class="panel"><h3>Todavía no hay canciones</h3><p class="mut">${isProfe()?'Agregá el primer tema con su MP3: las pistas se separan solas y se detectan tonalidad y tempo.':'El profe todavía no cargó temas. ¡Ya viene!'}</p></div>`}</div>
   ${S.session?`<p style="text-align:center"><button class="btn ghost sm" id="logout">Cerrar sesión${DEMO?' de profe':''}</button></p>`:''}`;
   app.querySelectorAll('.song[data-lock="1"]').forEach(a=>a.onclick=e=>{e.preventDefault();toast('Llegá al 80% del tema anterior para desbloquearla')});
-  if(hasAI()&&DEMO)bindInvestigator();
+  if(hasAI()&&DEMO&&isProfe())bindInvestigator();
   const ne=$('#nmEd');if(ne)ne.onclick=()=>{dlg(`<h3>${isProfe()?'Nombre del alumno':'¿Cómo te llamás?'}</h3><p class="small mut">Es el nombre que muestra la app. Se puede cambiar cuando quieras.</p><input type="text" id="nmIn" maxlength="30" value="${esc(NM())}"><div style="display:flex;gap:8px;margin-top:16px"><button class="btn" id="nmGo">Guardar</button><button class="btn ghost" id="nmX">Cancelar</button></div>`);
     $('#nmX').onclick=closeDlg;$('#nmGo').onclick=async()=>{const n=$('#nmIn').value.trim().slice(0,30);if(!n)return;S.alumnoName=n;closeDlg();try{await run(sb.from('alumno').upsert({id:'alumno',name:n,updated_at:new Date().toISOString()}),'Listo, '+n)}catch(e){}refresh()}};
   const b=$('#addSong');if(b)b.onclick=()=>songForm();
