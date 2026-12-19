@@ -161,7 +161,7 @@ table.sym td:first-child{font-family:"JetBrains Mono";white-space:nowrap;width:6
 .rtbar{position:sticky;top:var(--toph,64px);z-index:15;background:var(--bg,#0b0b0b);border-bottom:3px solid var(--bc);padding:10px 16px 8px;margin:10px -16px 0}
 .rtb1{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}.rtname{color:var(--bc);font-size:20px}.rtnext{margin-left:auto;font-size:13px;opacity:.75}
 .rtbar .rtclock{font-size:52px;margin:4px 0}.rtprog{height:6px;background:var(--line);margin:0 0 8px}.rtprog i{display:block;height:100%;background:var(--bc);transition:width .25s linear}
-.rtbar .rtmet{margin:4px 0 0}
+.rtbar .rtmet{margin:4px 0 0}.rtclock.over{color:#e9a23b}.rtover{margin:0 0 6px;font-size:14px;color:#e9a23b;text-align:center}.pulse{animation:pls 1s ease-in-out infinite}@keyframes pls{50%{background:var(--cream,#f3ead6);color:#111}}
 .rtex{margin:4px 0 14px}.rtsheet{background:#fbf8f1;margin:0 -16px;padding:6px 0;border:0;position:relative;z-index:0;isolation:isolate;overflow:hidden}.rtsheet .atview{background:#fbf8f1}
 .rtdock .rb.big{width:56px;height:56px;border-radius:50%;background:var(--cream,#f3ead6);color:#111;border:0;display:inline-grid;place-items:center}.rtdock .rb.big svg{width:26px;height:26px}
 .rtdock select.rb{width:auto;min-width:90px}.isteps{padding-left:20px;line-height:1.7}.rtex .lk{font-size:12px;letter-spacing:.12em;opacity:.75;margin-bottom:6px}.rtsheet .atview{max-height:none}
@@ -404,7 +404,11 @@ async function loadAll(){
   S.videos=d.data;S.sugs=e.data;S.bands=f.data;
 }
 let reloadT=null;
-function scheduleReload(){clearTimeout(reloadT);reloadT=setTimeout(async()=>{try{await loadAll();refresh()}catch(e){}},400)}
+const dataSig=()=>{try{return JSON.stringify([S.songs,S.progress,S.feedback,S.videos,S.sugs,S.bands,S.rutina,S.sesiones,S.alumnoName,S.rol])}catch(e){return Math.random()+''}};
+function scheduleReload(){clearTimeout(reloadT);reloadT=setTimeout(async()=>{try{const before=dataSig();await loadAll();if(dataSig()===before)return;
+  // durante la rutina no se toca la pantalla (se perdería la tab, el tempo y el loop)
+  if(RT.on&&(location.hash||'').startsWith('#practica')){pending=true;return}
+  refresh()}catch(e){}},400)}
 async function run(promise,okMsg){const {error}=await promise;if(error){toast('No se pudo guardar: '+(error.message||'error'));throw error}if(okMsg)toast(okMsg);scheduleReload()}
 
 // ---------- orden y desbloqueo ----------
@@ -1117,7 +1121,7 @@ async function mountTab(s,forceMode){
         get masterVolume(){return 1},set masterVolume(v){},seekTo(ms){mxSeek(ms/1000+(my.offset||0)+devLat()*(MX?.rate||1))},play(){if(my.count)countIn(()=>mxPlay());else mxPlay()},pause(){mxPause()}};
     }
   });
-  api.playerStateChanged.on(e=>{q('play').innerHTML=e.state===1?'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>':'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4l13 8-13 8z"/></svg>'});
+  api.playerStateChanged.on(e=>{RT.tabPlaying=e.state===1;if(e.state===1)prStop();else setTimeout(()=>{if(RT.on&&!RT.paused&&!RT.tabPlaying&&rtBlocks()[RT.i]?.bpm&&!PR.playing)prStart('metro')},400);q('play').innerHTML=e.state===1?'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>':'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4l13 8-13 8z"/></svg>'});
   q('play').onclick=()=>{if(mode==='synth')mxPause();api.playPause()};
   q('stop').onclick=()=>{api.stop();if(mode==='audio')mxSeek(my.offset||0)};
   q('speed').value=String(mode==='audio'?(MX?.rate||1):1);
@@ -1965,13 +1969,15 @@ function theoryHTML(t){return `<div class="theory"><div class="lk">${esc(t.name.
 // tema del ejercicio del día: el que eligió el profe, o el primero que está aprendiendo
 function rtSong(b){const has=x=>x&&x.tab_file;let s=b.song&&S.songs.find(x=>x.id===b.song);if(has(s))return s;
   return [...S.songs].filter(x=>has(x)&&x.unlocked!==false&&(S.progress[x.id]?.pct||0)<100).sort((a,c)=>(a.sort||0)-(c.sort||0))[0]||S.songs.find(has)||null}
-let RTAT=null;
-function rtTabDestroy(){try{RTAT?.destroy()}catch(e){}RTAT=null}
+let RTAT=null,RTAT_TEMPO=null;
+const rtSpeed=id=>{const v=Number(ls.get('vs-rt-speed-'+id));return v>0&&v<=1?v:0.6};
+const rtLoopPref=()=>ls.get('vs-rt-loop')!=='0';
+function rtTabDestroy(){try{RTAT?.destroy()}catch(e){}RTAT=null;RTAT_TEMPO=null;RT.tabPlaying=false}
 async function rtMountTab(el,src){rtTabDestroy();if(!el)return;
   el.innerHTML=`<div class="atsheet light rtsheet"><div class="atview light"><div class="atload">Cargando la tab…</div><div class="atsurface"></div></div></div>
     <div class="rtdock"><button class="rb big" data-r="play" disabled aria-label="Escuchar"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4l13 8-13 8z"/></svg></button>
-    <select class="rb sp" data-r="speed" aria-label="Velocidad">${[40,50,60,70,80,90,100].map(v=>`<option value="${v/100}" ${v===60?'selected':''}>${v}%</option>`).join('')}</select>
-    <button class="tg on" data-r="loop">Repetir</button><span class="small mut" data-r="lbl"></span></div>`;
+    ${src.song?`<select class="rb sp" data-r="speed" aria-label="Velocidad">${[40,50,60,70,80,90,100].map(v=>`<option value="${v/100}" ${Math.abs(v/100-rtSpeed(src.song.id))<.001?'selected':''}>${v}%</option>`).join('')}</select>`:'<span class="small">Suena al tempo de arriba, con el metrónomo</span>'}
+    <button class="tg ${rtLoopPref()?'on':''}" data-r="loop">Repetir</button><span class="small mut" data-r="lbl"></span></div>`;
   const q=a=>el.querySelector(`[data-r="${a}"]`),load=el.querySelector('.atload');
   try{await loadAlphaTab();if(DEMO&&!window.VIENA_PREVIEW)await new Promise(ok=>{const sc=document.createElement('script');sc.src='vendor/alphatab/preview-data.js';sc.onload=ok;sc.onerror=ok;document.head.appendChild(sc)})}catch(e){load.textContent='No se pudo cargar el lector de tabs.';return}
   const PV=DEMO&&window.VIENA_PREVIEW,base=new URL('vendor/alphatab/',location.href).href,b64=x=>Uint8Array.from(atob(x),c=>c.charCodeAt(0));
@@ -1999,11 +2005,17 @@ async function rtMountTab(el,src){rtTabDestroy();if(!el)return;
   });
   api.renderFinished.on(()=>{load.style.display='none'});
   api.error.on(()=>{load.style.display='block';load.textContent='No se pudo abrir la tab.'});
-  api.playerReady.on(()=>{q('play').disabled=false;if(range)api.playbackRange=range;api.isLooping=true;api.playbackSpeed=0.6});
+  let ready=false,lastTick=0;
+  api.playerReady.on(()=>{if(ready)return;ready=true;q('play').disabled=false;if(range)api.playbackRange=range;api.isLooping=rtLoopPref();api.metronomeVolume=1;api.countInVolume=1;
+    api.playbackSpeed=fromFile?rtSpeed(s.id):Math.max(0.1,PR.bpm/(src.bpm||80))});
+  // vuelta completa: si ya se pasó el tiempo del bloque, recién ahora pasa al siguiente
+  api.playerPositionChanged.on(e=>{const t=e.currentTick;if(t+50<lastTick)rtLoopDone();lastTick=t});
+  api.playerFinished.on(()=>{rtLoopDone()});
+  RTAT_TEMPO=bpm=>{if(!fromFile&&ready)api.playbackSpeed=Math.max(0.1,bpm/(src.bpm||80))};
   api.playerStateChanged.on(e=>{q('play').innerHTML=e.state===1?'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>':'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4l13 8-13 8z"/></svg>'});
   q('play').onclick=()=>{prStop();api.playPause()};
-  q('speed').onchange=e=>{api.playbackSpeed=Number(e.target.value)};
-  q('loop').onclick=e=>{e.target.classList.toggle('on');api.isLooping=e.target.classList.contains('on')};
+  const sp=q('speed');if(sp)sp.onchange=e=>{const v=Number(e.target.value);api.playbackSpeed=v;ls.set('vs-rt-speed-'+s.id,String(v))};
+  q('loop').onclick=e=>{e.target.classList.toggle('on');const on=e.target.classList.contains('on');api.isLooping=on;ls.set('vs-rt-loop',on?'1':'0')};
   if(fromFile){if(PV&&/^content\//.test(s.tab_file))api.load(b64(PV.gp).buffer);else if(DEMO_FILES[s.tab_file])DEMO_FILES[s.tab_file].arrayBuffer().then(x=>api.load(x))}
   else api.tex('\\tempo '+(src.bpm||80)+' . '+src.tex);
   return partName;
@@ -2023,6 +2035,7 @@ function rutinaView(body){
       <div class="rtb1"><span class="rtn">${RT.i+1}/5</span><b class="rtname">${esc(b.n)}</b><span class="rtnext">${nx?`Sigue: ${esc(nx.n)} · ${nx.min}′`:'Último bloque'}</span></div>
       <div class="rtclock" id="rtClock">${mmss(RT.left)}</div>
       <div class="rtprog"><i id="rtProg" style="width:${Math.min(100,100-RT.left/(b.min*600))}%"></i></div>
+      <p class="rtover" id="rtOver" ${RT.over?'':'hidden'}>⏰ Se cumplió el tiempo: terminá la vuelta${b.k==='ejercicio'||exFor(b)?' (si la tab está sonando, pasa sola al terminar)':''} y tocá «Siguiente bloque».</p>
       ${b.bpm?`<div class="rtmet"><button class="rb" id="rtM" aria-label="Bajar tempo">−5</button><button class="rb big" id="prPlay" aria-label="Metrónomo"></button><button class="rb" id="rtP" aria-label="Subir tempo">+5</button><div class="rtbpm"><b id="rtBpm">${PR.bpm}</b> BPM <span class="small mut">· subí de a 5 cuando te salga limpio</span></div></div>`:'<div class="small mut" style="text-align:center">Acá el tempo lo marca la tab: usá la velocidad del reproductor.</div>'}
     </div>
     <div class="blk rtrun" style="--bc:${b.c}">
@@ -2031,7 +2044,7 @@ function rutinaView(body){
         const e=exFor(b);return e?`<div class="rtex"><div class="lk">${esc(e.n.toUpperCase())}</div><p class="small">${esc(e.how)}</p><div id="rtTab"></div>${e.theory?theoryHTML(e.theory):''}</div>`:''})()}
       <div class="atbar" style="justify-content:center"><button class="btn ghost" id="rtPause">${RT.paused?'Seguir':'Pausa'}</button><button class="btn ghost" id="rtNext">${RT.i<4?'Siguiente bloque':'Terminar'}</button><button class="btn ghost" id="rtX">Salir</button></div></div>`;
     {const th=document.querySelector('header.top'),sg=$('#prSeg');let h=th?th.offsetHeight:0;if(sg&&getComputedStyle(sg).position==='sticky')h+=sg.offsetHeight;document.documentElement.style.setProperty('--toph',h+'px')}
-    if(b.bpm){$('#prPlay').onclick=()=>PR.playing?prStop():prStart('metro');const nb=v=>{setBpm(v);RT.peak[b.k]=Math.max(RT.peak[b.k]||0,PR.bpm);$('#rtBpm').textContent=PR.bpm;if(PR.playing)prStart('metro')};$('#rtM').onclick=()=>nb(PR.bpm-5);$('#rtP').onclick=()=>nb(PR.bpm+5);prUI()}
+    if(b.bpm){$('#prPlay').onclick=()=>PR.playing?prStop():prStart('metro');const nb=v=>{setBpm(v);RT.peak[b.k]=Math.max(RT.peak[b.k]||0,PR.bpm);ls.set('vs-rt-bpm-'+b.k,String(PR.bpm));$('#rtBpm').textContent=PR.bpm;if(PR.playing)prStart('metro');if(RTAT_TEMPO)RTAT_TEMPO(PR.bpm)};$('#rtM').onclick=()=>nb(PR.bpm-5);$('#rtP').onclick=()=>nb(PR.bpm+5);prUI()}
     $('#rtPause').onclick=()=>{const wasP=RT.paused;if(RT.paused){RT.end=Date.now()+RT.left;RT.paused=false}else{RT.left=RT.end-Date.now();RT.paused=true;prStop()}viewPractice();if(wasP&&b.bpm)prStart('metro')};
     $('#rtNext').onclick=()=>rtAdvance();
     if(b.k==='ejercicio'){const sg=rtSong(b);if(sg)rtMountTab($('#rtTab'),{song:sg,part:b.part})}else{const e=exFor(b);if(e)rtMountTab($('#rtTab'),{tex:e.tex(),bpm:b.bpm})}
@@ -2051,8 +2064,10 @@ async function rtStart(){const B=rtBlocks();RT.on=true;RT.i=0;RT.paused=false;RT
   try{RT.lock=await navigator.wakeLock?.request('screen')}catch(e){}
   clearInterval(RT.t);RT.t=setInterval(rtTick,250);viewPractice()}
 function rtEnter(B){const b=B[RT.i];RT.left=b.min*60000;RT.end=Date.now()+RT.left;prStop();
-  if(b.bpm){PR.sub=b.sub||1;setBpm(Math.max(b.bpm,RT.peak[b.k]||0));RT.peak[b.k]=PR.bpm;if(!RT.paused)prStart('metro')}}
-function rtTick(){if(!RT.on||RT.paused)return;RT.left=RT.end-Date.now();const c=$('#rtClock');if(c)c.textContent=mmss(RT.left);const pg=$('#rtProg');if(pg){const bb=rtBlocks()[RT.i];pg.style.width=Math.min(100,100-RT.left/(bb.min*600))+'%'}if(RT.left<=0)rtAdvance(true)}
+  RT.over=false;
+  if(b.bpm){PR.sub=b.sub||1;const last=Number(ls.get('vs-rt-bpm-'+b.k))||0;setBpm(Math.max(b.bpm,last,RT.peak[b.k]||0));RT.peak[b.k]=PR.bpm;if(!RT.paused)prStart('metro')}}
+function rtTick(){if(!RT.on||RT.paused)return;RT.left=RT.end-Date.now();const c=$('#rtClock');if(c){c.textContent=RT.left>0?mmss(RT.left):'+'+mmss(-RT.left);c.classList.toggle('over',RT.left<=0)}const pg=$('#rtProg');if(pg){const bb=rtBlocks()[RT.i];pg.style.width=Math.min(100,100-RT.left/(bb.min*600))+'%'}if(RT.left<=0&&!RT.over){RT.over=true;rtChime();const m=$('#rtOver');if(m)m.hidden=false;const n=$('#rtNext');if(n)n.classList.add('pulse')}}
+function rtLoopDone(){if(RT.on&&RT.over&&!RT.paused)rtAdvance(false)}
 function rtChime(){try{const c=prOut();if(!c)return;const t=c.currentTime+0.02;[880,1320].forEach((f,i)=>{const o=c.createOscillator(),g=c.createGain();o.frequency.value=f;g.gain.setValueAtTime(0.0001,t+i*0.18);g.gain.exponentialRampToValueAtTime(0.5,t+i*0.18+0.01);g.gain.exponentialRampToValueAtTime(0.0001,t+i*0.18+0.35);o.connect(g).connect(c.destination);o.start(t+i*0.18);o.stop(t+i*0.18+0.4)});navigator.vibrate?.([200,100,200])}catch(e){}}
 function rtAdvance(auto){const B=rtBlocks();if(auto)rtChime();
   if(RT.i>=4){rtFinish(B);return}
