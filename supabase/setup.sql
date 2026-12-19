@@ -232,3 +232,22 @@ drop policy if exists "alumno guarda sesion" on public.sesiones;
 create policy "alumno guarda sesion" on public.sesiones for insert to authenticated with check (true);
 grant select, insert, update, delete on public.rutina, public.sesiones to authenticated;
 grant all on public.rutina, public.sesiones to service_role;
+
+-- ---------- PROGRESO DEL ALUMNO (rutina por bloques y tiempo en la app) ----------
+alter table public.sesiones add column if not exists bloques jsonb;
+alter table public.sesiones add column if not exists tanda int;
+alter table public.sesiones add column if not exists ejercicios jsonb;
+create table if not exists public.actividad (
+  dia        date primary key,
+  minutos    int not null default 0,
+  updated_at timestamptz not null default now()
+);
+alter table public.actividad enable row level security;
+drop policy if exists "leer todos" on public.actividad;
+create policy "leer todos" on public.actividad for select to authenticated using (true);
+drop policy if exists "anotar uso" on public.actividad;
+create policy "anotar uso" on public.actividad for insert to authenticated with check (true);
+drop policy if exists "actualizar uso" on public.actividad;
+create policy "actualizar uso" on public.actividad for update to authenticated using (true) with check (true);
+grant select, insert, update on public.actividad to authenticated;
+grant all on public.actividad to service_role;
